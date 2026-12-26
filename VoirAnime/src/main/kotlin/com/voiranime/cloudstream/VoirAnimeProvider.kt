@@ -18,6 +18,7 @@ import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.M3u8Helper
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
@@ -73,7 +74,13 @@ class VoirAnimeProvider : MainAPI() {
             """https?://[^"'\\\s<>]+\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?""",
             RegexOption.IGNORE_CASE,
         )
+        private val WP_THUMB_SIZE_REGEX = Regex("""-\d+x\d+(?=\.[a-zA-Z]{3,4}(?:\?|$))""")
     }
+
+    private fun posterHeadersFor(base: String): Map<String, String> = mapOf(
+        "Referer" to "$base/",
+        "User-Agent" to USER_AGENT,
+    )
 
     private fun browserHeaders(referer: String? = null): Map<String, String> {
         val map = mutableMapOf(
@@ -180,10 +187,15 @@ class VoirAnimeProvider : MainAPI() {
             img.attr("src"),
         )
         val raw = candidates.firstOrNull { it.isNotBlank() && !it.startsWith("data:") } ?: return null
-        return when {
+        val resolved = when {
             raw.startsWith("//") -> "https:$raw"
             raw.startsWith("/") -> "$base$raw"
             else -> rewriteToBase(raw, base)
+        }
+        return if (resolved.contains("/wp-content/uploads/")) {
+            resolved.replace(WP_THUMB_SIZE_REGEX, "")
+        } else {
+            resolved
         }
     }
 
@@ -203,6 +215,7 @@ class VoirAnimeProvider : MainAPI() {
 
         return newTvSeriesSearchResponse(title, fullUrl, TvType.Anime) {
             this.posterUrl = poster
+            this.posterHeaders = posterHeadersFor(base)
         }
     }
 
@@ -301,6 +314,7 @@ class VoirAnimeProvider : MainAPI() {
 
         return newTvSeriesLoadResponse(title, targetUrl, TvType.Anime, episodes) {
             this.posterUrl = poster
+            this.posterHeaders = posterHeadersFor(base)
             this.plot = plot
             this.tags = genres
             this.showStatus = showStatus
@@ -387,11 +401,10 @@ class VoirAnimeProvider : MainAPI() {
                     extractSem.withPermit {
                         withTimeoutOrNull(15_000L) {
                             runCatching {
-                                val gotLinkForIframe = AtomicBoolean(false)
+                                val isVoe = iframeUrl.contains("voe.", ignoreCase = true)
+                                val collected = mutableListOf<ExtractorLink>()
                                 val perIframeCallback: (ExtractorLink) -> Unit = { link ->
-                                    gotLinkForIframe.set(true)
-                                    foundAny.set(true)
-                                    callback(link)
+                                    collected.add(link)
                                 }
                                 loadExtractor(
                                     iframeUrl,
@@ -399,9 +412,29 @@ class VoirAnimeProvider : MainAPI() {
                                     subtitleCallback,
                                     perIframeCallback,
                                 )
-                                // Fallback for custom embed mirrors exposing direct m3u8/mp4 in HTML
-                                if (!gotLinkForIframe.get()) {
+                                // Fallback for custom embed mirrors (e.g. myTV/voembed) exposing direct m3u8/mp4
+                                if (collected.isEmpty()) {
                                     extractDirectStreamFallback(iframeUrl, episodeUrl, perIframeCallback)
+                                }
+                                for (link in collected) {
+                                    foundAny.set(true)
+                                    if (isVoe) {
+                                        // Deprioritize VOE (often missing audio on Android TV) behind direct streams
+                                        callback(
+                                            newExtractorLink(
+                                                source = link.source,
+                                                name = "${link.name} (secours)",
+                                                url = link.url,
+                                                type = link.type,
+                                            ) {
+                                                this.referer = link.referer
+                                                this.quality = Qualities.P480.value
+                                                this.headers = link.headers
+                                            },
+                                        )
+                                    } else {
+                                        callback(link)
+                                    }
                                 }
                             }
                         }
@@ -421,16 +454,32 @@ class VoirAnimeProvider : MainAPI() {
         val html = app.get(iframeUrl, headers = browserHeaders(referer), timeout = 10L).text
         val streamUrl = M3U8_OR_MP4_REGEX.find(html)?.value ?: return
         val isHls = streamUrl.contains(".m3u8", ignoreCase = true)
-        val hostLabel = runCatching { URI(iframeUrl).host.orEmpty() }.getOrDefault("VoirAnime")
+        val hostLabel = runCatching { URI(iframeUrl).host.orEmpty() }.getOrDefault("myTV")
+        val displayName = "$name ($hostLabel)"
+        if (isHls) {
+            val hlsLinks = runCatching {
+                M3u8Helper.generateM3u8(
+                    source = name,
+                    streamUrl = streamUrl,
+                    referer = iframeUrl,
+                    headers = browserHeaders(iframeUrl),
+                    name = displayName,
+                )
+            }.getOrDefault(emptyList())
+            if (hlsLinks.isNotEmpty()) {
+                hlsLinks.forEach(callback)
+                return
+            }
+        }
         callback(
             newExtractorLink(
                 source = name,
-                name = "$name ($hostLabel)",
+                name = displayName,
                 url = streamUrl,
                 type = if (isHls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO,
             ) {
                 this.referer = iframeUrl
-                this.quality = Qualities.Unknown.value
+                this.quality = Qualities.P1080.value
             },
         )
     }
