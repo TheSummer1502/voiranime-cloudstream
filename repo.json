@@ -1,0 +1,8 @@
+{
+  "name": "VoirAnime FR",
+  "description": "Extension VoirAnime (VF & VOSTFR) avec suivi auto via voirindex.com",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/TheSummer1502/voiranime-cloudstream/builds/plugins.json"
+  ]
+}

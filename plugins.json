@@ -1,0 +1,23 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=voiranime.cx&sz=128",
+        "fileHash": "sha256-4221272f8840fc43c992650398eab06081e5ecd92ecd01902f0a4478a03fc7fc",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/TheSummer1502/voiranime-cloudstream",
+        "fileSize": 30303,
+        "status": 1,
+        "language": "fr",
+        "authors": [
+            "TheSummer1502"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 3,
+        "internalName": "VoirAnime",
+        "description": "VoirAnime (VF & VOSTFR) avec auto-r\u00e9solution via voirindex.com",
+        "url": "https://raw.githubusercontent.com/TheSummer1502/voiranime-cloudstream/builds/VoirAnime.cs3",
+        "name": "VoirAnime"
+    }
+]
