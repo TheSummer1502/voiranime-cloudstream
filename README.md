@@ -10,5 +10,5 @@ Extension CloudStream francophone dédiée à **VoirAnime** (VF & VOSTFR), avec 
 
 ## Utilisation dans CloudStream
 1. Dans **CloudStream → Paramètres → Général → DNS sur HTTPS**, activer **Cloudflare (`1.1.1.1`)**.
-2. Dans **Paramètres → Extensions → Ajouter un dépôt**, ajouter l'URL `repo.json` de la branche `builds` de ce dépôt.
+2. Dans **Paramètres → Extensions → Ajouter un dépôt**, ajouter l'URL `repo.json` de la branche `builds` de ce dépôt. `https://raw.githubusercontent.com/TheSummer1502/voiranime-cloudstream/builds/repo.json`
 3. Installer l'extension **VoirAnime**.
