@@ -48,10 +48,14 @@ class VoirAnimeProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     override val mainPage = mainPageOf(
-        "latest" to "Derniers épisodes",
         "subbed" to "Derniers VOSTFR",
         "dubbed" to "Derniers VF",
-        "new" to "Nouveaux ajouts",
+        "popular" to "Les plus populaires",
+        "new" to "Nouveaux animés",
+        "scifi" to "Sci-Fi",
+        "thriller" to "Thriller",
+        "fantasy" to "Fantasy",
+        "action" to "Action (récents)",
     )
 
     private val domainMutex = Mutex()
@@ -235,17 +239,21 @@ class VoirAnimeProvider : MainAPI() {
         val base = resolveBaseUrl()
 
         val url = when (request.data) {
-            "latest" -> if (page == 1) "$base/?filter=all" else "$base/page/$page/?filter=all"
             "subbed" -> if (page == 1) "$base/?filter=subbed" else "$base/page/$page/?filter=subbed"
             "dubbed" -> if (page == 1) "$base/?filter=dubbed" else "$base/page/$page/?filter=dubbed"
-            "new" -> if (page == 1) "$base/nouveaux-ajouts/" else "$base/nouveaux-ajouts/page/$page/"
+            "popular" -> if (page == 1) "$base/anime/?m_orderby=views" else "$base/anime/page/$page/?m_orderby=views"
+            "new" -> if (page == 1) "$base/anime/?m_orderby=new-manga" else "$base/anime/page/$page/?m_orderby=new-manga"
+            "scifi" -> if (page == 1) "$base/anime-genre/sci-fi/?m_orderby=views" else "$base/anime-genre/sci-fi/page/$page/?m_orderby=views"
+            "thriller" -> if (page == 1) "$base/anime-genre/thriller/?m_orderby=views" else "$base/anime-genre/thriller/page/$page/?m_orderby=views"
+            "fantasy" -> if (page == 1) "$base/anime-genre/fantasy/?m_orderby=views" else "$base/anime-genre/fantasy/page/$page/?m_orderby=views"
+            "action" -> if (page == 1) "$base/anime-genre/action/" else "$base/anime-genre/action/page/$page/"
             else -> "$base/page/$page/"
         }
 
         val doc = app.get(url, headers = browserHeaders(base), timeout = 15L).document
         val items = parseGridDocument(doc, base)
         val hasNext = doc.selectFirst("a.nextpostslink, a.next.page-numbers, .nav-previous a") != null ||
-            items.size >= 12
+            items.size >= 10
 
         return newHomePageResponse(request, items, hasNext = hasNext)
     }
