@@ -1,0 +1,116 @@
+name: Build & Publish VoirAnime CloudStream
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudstream-voiranime-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle 8.14.4
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.4"
+
+      - name: Build VoirAnime extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :VoirAnime:make makePluginsJson --stacktrace
+
+      - name: Prepare builds branch & generate repo.json
+        shell: bash
+        env:
+          REPO_FULL: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          PUBLISH_DIR="/tmp/cloudstream-publish"
+          rm -rf "$PUBLISH_DIR"
+          mkdir -p "$PUBLISH_DIR"
+
+          CS3_FILE="VoirAnime/build/VoirAnime.cs3"
+          if [ ! -s "$CS3_FILE" ]; then
+            echo "::error::Missing or empty file: $CS3_FILE"
+            exit 1
+          fi
+
+          cp -v "$CS3_FILE" "$PUBLISH_DIR/"
+          cp -v build/plugins.json "$PUBLISH_DIR/plugins.json"
+
+          cat > "$PUBLISH_DIR/repo.json" <<EOF
+          {
+            "name": "VoirAnime FR",
+            "description": "Extension VoirAnime (VF & VOSTFR) avec suivi auto via voirindex.com",
+            "manifestVersion": 1,
+            "pluginLists": [
+              "https://raw.githubusercontent.com/${REPO_FULL}/builds/plugins.json"
+            ]
+          }
+          EOF
+
+          python3 - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+
+          pub = Path("/tmp/cloudstream-publish")
+          repo = json.loads((pub / "repo.json").read_text(encoding="utf-8"))
+          plugins = json.loads((pub / "plugins.json").read_text(encoding="utf-8"))
+          assert plugins and plugins[0]["internalName"] == "VoirAnime"
+          cs3 = pub / "VoirAnime.cs3"
+          assert cs3.stat().st_size == plugins[0]["fileSize"]
+          h = plugins[0].get("fileHash", "")
+          if h.startswith("sha256-"):
+              assert h == "sha256-" + hashlib.sha256(cs3.read_bytes()).hexdigest()
+          print("Validated repo.json & plugins.json OK:", repo["pluginLists"][0])
+          PY
+
+      - name: Publish to builds branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git switch --orphan builds
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fdx >/dev/null 2>&1 || true
+
+          cp -av /tmp/cloudstream-publish/. .
+
+          git add -A
+          git commit -m "Publish VoirAnime.cs3 (${GITHUB_SHA::7})"
+          git push --force origin builds
+
+      - name: Upload CS3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoirAnime-CS3
+          if-no-files-found: error
+          path: /tmp/cloudstream-publish/VoirAnime.cs3
